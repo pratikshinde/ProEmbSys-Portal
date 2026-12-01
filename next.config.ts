@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: false,
+  // The type check runs out of memory on the small production server, so the
+  // Dockerfile sets SKIP_TYPE_CHECK. `npm run build` on a dev PC still checks.
+  typescript: { ignoreBuildErrors: process.env.SKIP_TYPE_CHECK === "1" },
   async headers() {
     // CSP is deliberately omitted: the app uses inline styles/scripts, Razorpay
     // and Next dev tooling, so a strict policy needs its own tested rollout.

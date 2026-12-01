@@ -37,6 +37,8 @@ COPY . .
 ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+# Type-check on a dev PC before pushing; the server lacks the memory for it
+ENV SKIP_TYPE_CHECK=1
 
 # Generate Prisma client and build Next.js in standalone mode
 RUN npx prisma generate && npx next build
