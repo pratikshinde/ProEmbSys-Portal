@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { Navbar } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
 import { OrderStatusBadge } from "@/components/order-status-badge"
 
 export default async function OrdersListPage() {

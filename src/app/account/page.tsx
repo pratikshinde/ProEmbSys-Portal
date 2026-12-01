@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { Navbar } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
 import AccountClient from "@/components/account/account-client"
 import { toContactDto, visibleContactsWhere } from "@/lib/contacts"
 

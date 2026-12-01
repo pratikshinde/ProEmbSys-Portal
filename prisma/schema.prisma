@@ -33,6 +33,11 @@ model User {
   // since Message.authorId cascades on delete and would erase their side
   // of past customer conversations.
   isActive      Boolean   @default(true)
+  // MFA (authenticator app). Secret is AES-GCM encrypted at rest (src/lib/mfa/totp.ts).
+  totpSecret    String?
+  totpEnabled   Boolean   @default(false)
+  totpLastStep  Int?
+  mfaBackupCodes String[] @default([])
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -40,6 +45,7 @@ model User {
   sessions            Session[]
   orders              Order[]
   passwordResetTokens PasswordResetToken[]
+  loginChallenges     LoginChallenge[]
   messages            Message[]
   pricingRateEdits    PricingRate[]        @relation("PricingRateEditedBy")
   addresses           Address[]
@@ -1098,4 +1104,25 @@ model DailyCounter {
   lastValue Int    @default(0)
 
   @@map("production_daily_counters")
+}
+
+// Passwordless login state machine: EMAIL (OTP sent) -> TOTP | ENROLL -> COMPLETE.
+// `id` is sha256 of the opaque token the browser holds. COMPLETE rows are
+// single-use: auth.ts's authorize() deletes them when minting the session.
+model LoginChallenge {
+  id                String   @id
+  userId            String
+  stage             String
+  emailOtpHash      String?
+  emailOtpSentAt    DateTime?
+  emailSends        Int      @default(0)
+  attempts          Int      @default(0)
+  pendingTotpSecret String?
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("login_challenges")
 }

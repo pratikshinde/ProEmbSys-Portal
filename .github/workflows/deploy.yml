@@ -33,11 +33,13 @@ jobs:
             echo "1. Pulling latest changes from GitHub..."
             git pull origin main
 
-            echo "2. Rebuilding and starting containers..."
-            docker compose -f docker-compose.prod.yml up -d --build
+            echo "2. Applying additive database changes (safe to re-run)..."
+            # Never use `prisma db push` on this database: it can drop data.
+            docker compose -f docker-compose.prod.yml up -d --wait db
+            docker compose -f docker-compose.prod.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < prisma/sql/2026-11-mfa.sql
 
-            echo "3. Running Prisma schema push..."
-            docker compose -f docker-compose.prod.yml exec -T app npx prisma db push
+            echo "3. Rebuilding and starting containers..."
+            docker compose -f docker-compose.prod.yml up -d --build
 
             echo "4. Checking application health..."
             sleep 10

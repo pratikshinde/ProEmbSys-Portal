@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/lib/auth"
-import { Navbar } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
 import CamJobsLibrary from "@/components/cam-jobs-library"
 import { listCamJobSummaries, listCamJobCustomers } from "@/lib/cam-job-summary"
 import { parseCamJobFilters, resolveDateWindow, camJobFiltersToParams } from "@/lib/cam-job-filters"

@@ -1504,7 +1504,7 @@ export function collectPanelizedDrillSlots(
  * Extract drill diameter from a parsed Gerber aperture definition.
  * Uses the aperture's width field (diameter for circles).
  */
-function extractDrillDiameter(apt: any): number {
+function extractDrillDiameter(apt: { shape?: string; width?: number } | undefined): number {
   if (!apt) return 0
   // For circular apertures, width IS the diameter
   if (apt.shape === 'circle' && apt.width !== undefined && apt.width > 0) {

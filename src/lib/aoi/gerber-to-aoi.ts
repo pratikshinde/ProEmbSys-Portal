@@ -22,8 +22,7 @@ import { normalizeGerberMacroPrimitives, normalizeFilmGerberZeroSuppression, sca
 import type { PolarizedImageTree } from '../plot/plot-walker'
 import {
   rasterizePlotTree,
-  rasterizeDrillMask,
-  punchDrillHoles,
+  stampDrillGeometry,
   rasterDimensions,
   thresholdToBitmap,
   measureFinestFeature,
@@ -171,18 +170,21 @@ export function gerberToAoiBitmap(opts: GerberToAoiOptions): GerberToAoiResult {
     // Must reuse the IDENTICAL transform options `rasterizePlotTree` was
     // just called with (pxPerMm/panelWidthMm/panelHeightMm/mirror/invert),
     // or the holes land in the wrong place relative to the copper above.
-    if ((holeGroups?.length ?? 0) > 0 || (slotGroups?.length ?? 0) > 0) {
-      const punched = punchDrillHoles(holeGroups ?? [], slotGroups ?? [], canvas.ctx, {
-        pxPerMm,
-        panelWidthMm,
-        panelHeightMm,
-        mirror: side === 'bottom',
-        invert,
-      })
-      for (const w of punched.warnings) warnings.push(`${layerLabel}: ${w}`)
-    }
-
     const bitmap = thresholdToBitmap(canvas.readPixels(), widthPx, heightPx)
+
+    // Holes are stamped into the finished bitmap, not drawn on the canvas —
+    // see `stampDrillGeometry` for why (a canvas silently painted nothing on
+    // the user's machine).
+    if ((holeGroups?.length ?? 0) > 0 || (slotGroups?.length ?? 0) > 0) {
+      const stamped = stampDrillGeometry(bitmap, widthPx, heightPx, holeGroups ?? [], slotGroups ?? [],
+        { pxPerMm, mirror: side === 'bottom' }, invert ? 1 : 0)
+      if (stamped.nonFinite > 0) {
+        warnings.push(`${layerLabel}: ${stamped.nonFinite} drilled feature(s) had non-finite coordinates and were skipped — those pads render as solid discs.`)
+      }
+      if (stamped.badDiameter > 0) {
+        warnings.push(`${layerLabel}: ${stamped.badDiameter} drilled feature(s) had a non-positive diameter and were skipped.`)
+      }
+    }
 
     // Same last-line-of-defence as the drill mask's — see `isUniform`. A
     // panelized copper layer always has geometry, so a uniform raster means
@@ -247,7 +249,7 @@ export interface DrillMaskOptions {
  * than no mask at all.
  */
 export function drillMaskBitmap(opts: DrillMaskOptions): GerberToAoiResult {
-  const { holeGroups, slotGroups, side, pxPerMm, panelWidthMm, panelHeightMm, layerLabel, invert, createCanvas } = opts
+  const { holeGroups, slotGroups, side, pxPerMm, panelWidthMm, panelHeightMm, layerLabel, invert } = opts
   const warnings: string[] = []
 
   const sized = checkRasterSize(panelWidthMm, panelHeightMm, pxPerMm)
@@ -257,18 +259,22 @@ export function drillMaskBitmap(opts: DrillMaskOptions): GerberToAoiResult {
   }
   const { widthPx, heightPx } = sized
 
-  const canvas = createCanvas(widthPx, heightPx)
   try {
-    const result = rasterizeDrillMask(holeGroups, slotGroups, canvas.ctx, {
-      pxPerMm,
-      panelWidthMm,
-      panelHeightMm,
-      mirror: side === 'bottom',
-      invert,
-    })
-    for (const w of result.warnings) warnings.push(`${layerLabel}: ${w}`)
-
-    const bitmap = thresholdToBitmap(canvas.readPixels(), widthPx, heightPx)
+    // Canvas-free: ground everywhere, holes stamped in (see stampDrillGeometry).
+    const holeValue: 0 | 1 = invert ? 0 : 1
+    const bitmap = new Uint8Array(widthPx * heightPx)
+    if (holeValue === 0) bitmap.fill(1)
+    const stamped = stampDrillGeometry(bitmap, widthPx, heightPx, holeGroups, slotGroups,
+      { pxPerMm, mirror: side === 'bottom' }, holeValue)
+    if (stamped.nonFinite > 0) {
+      warnings.push(`${layerLabel}: ${stamped.nonFinite} drilled feature(s) had non-finite (NaN/Infinity) coordinates and were skipped.`)
+    }
+    if (stamped.badDiameter > 0) {
+      warnings.push(`${layerLabel}: ${stamped.badDiameter} drilled feature(s) had a non-positive diameter and were skipped.`)
+    }
+    if (stamped.holeCount === 0 && stamped.slotCount === 0) {
+      warnings.push(`${layerLabel}: No drilled holes found for this panel — the drill mask is empty.`)
+    }
     const submitted =
       holeGroups.reduce((n, g) => n + g.holes.length, 0) +
       slotGroups.reduce((n, g) => n + g.slots.length, 0)
@@ -290,8 +296,6 @@ export function drillMaskBitmap(opts: DrillMaskOptions): GerberToAoiResult {
   } catch (err) {
     warnings.push(`${layerLabel}: failed to rasterise drill mask (${errorMessage(err)}) — mask skipped.`)
     return { bitmap: null, widthPx, heightPx, warnings }
-  } finally {
-    canvas.dispose()
   }
 }
 

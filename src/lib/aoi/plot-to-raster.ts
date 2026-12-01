@@ -293,7 +293,7 @@ export interface DrillSlotGroup {
  * A slot is drawn as a capsule (round-capped line of the tool's diameter),
  * which is exactly what the tool physically removes.
  */
-interface HolePaintCounts {
+export interface HolePaintCounts {
   holeCount: number
   slotCount: number
   nonFinite: number
@@ -320,6 +320,28 @@ interface HolePaintCounts {
  * valid-looking input. Skipped features are counted and reported by the
  * caller instead.
  */
+/**
+ * A filled disc from four Béziers, in the CURRENT fill style.
+ *
+ * ⚠ Do NOT replace with a zero-length round-capped stroke (moveTo + lineTo to
+ * the same point). The spec says that paints a dot, but canvas backends differ:
+ * some drop a degenerate subpath entirely, which silently produced a
+ * 100%-blank drill mask AND copper pads that never got their holes punched —
+ * on the user's machine, with every draw call "succeeding". A filled closed
+ * path has no degenerate case.
+ */
+function fillDisc(ctx: Canvas2DLike, cx: number, cy: number, r: number): void {
+  const c = r * 0.5522847498
+  ctx.beginPath()
+  ctx.moveTo(cx + r, cy)
+  ctx.bezierCurveTo(cx + r, cy + c, cx + c, cy + r, cx, cy + r)
+  ctx.bezierCurveTo(cx - c, cy + r, cx - r, cy + c, cx - r, cy)
+  ctx.bezierCurveTo(cx - r, cy - c, cx - c, cy - r, cx, cy - r)
+  ctx.bezierCurveTo(cx + c, cy - r, cx + r, cy - c, cx + r, cy)
+  ctx.closePath()
+  ctx.fill('nonzero')
+}
+
 function paintHoleGeometry(
   holeGroups: DrillHoleGroup[],
   slotGroups: DrillSlotGroup[],
@@ -339,15 +361,7 @@ function paintHoleGeometry(
     if (!(r > 0)) { badDiameter += group.holes.length; continue }
     for (const h of group.holes) {
       if (!Number.isFinite(h.x) || !Number.isFinite(h.y)) { nonFinite++; continue }
-      ctx.beginPath()
-      // A circle as four arc-ish segments would need the walker; a filled
-      // rect-free path is simplest via the canvas arc primitive, which this
-      // sink's Canvas2DLike does not expose — so stroke a zero-length line
-      // with a round cap of the hole's diameter, which paints an exact disc.
-      ctx.lineWidth = group.diameterMm
-      ctx.moveTo(h.x, h.y)
-      ctx.lineTo(h.x, h.y)
-      ctx.stroke()
+      fillDisc(ctx, h.x, h.y, r)
       holeCount++
     }
   }
@@ -358,14 +372,105 @@ function paintHoleGeometry(
     ctx.lineWidth = group.diameterMm
     for (const s of group.slots) {
       if (![s.start.x, s.start.y, s.end.x, s.end.y].every(Number.isFinite)) { nonFinite++; continue }
-      ctx.beginPath()
-      ctx.moveTo(s.start.x, s.start.y)
-      ctx.lineTo(s.end.x, s.end.y)
-      ctx.stroke()
+      if (s.start.x === s.end.x && s.start.y === s.end.y) {
+        fillDisc(ctx, s.start.x, s.start.y, group.diameterMm / 2)
+      } else {
+        ctx.beginPath()
+        ctx.moveTo(s.start.x, s.start.y)
+        ctx.lineTo(s.end.x, s.end.y)
+        ctx.stroke()
+      }
       slotCount++
     }
   }
 
+  return { holeCount, slotCount, nonFinite, badDiameter }
+}
+
+/**
+ * Writes every hole (disc) and slot (capsule) straight into a finished 1-bit
+ * bitmap, with NO canvas involved. This is what the AOI pipeline uses for
+ * drills — both the standalone mask and the holes punched out of copper.
+ *
+ * ⚠ Why not the canvas path above: drilled holes were reported missing from
+ * both `Top_Copper.png` and `Top_Drill.png` ("83 drilled features submitted,
+ * mask blank") on a real board whose hole data was perfectly valid. The canvas
+ * accepted every draw call and painted nothing, and which canvas backends do
+ * that varies by machine, so it could not be fixed by guessing at the browser.
+ * A binary reference needs no antialiasing, so we just test pixel centres
+ * against the exact disc / capsule — deterministic everywhere, nothing to read
+ * back, nothing to sync. Same device transform as `rasterizePlotTree`
+ * (`mirror` = bottom side), so holes register with the copper exactly.
+ *
+ * A hole never renders smaller than ~1.5 device px across (like
+ * MIN_STROKE_DEVICE_PX for traces), so a tiny via can't vanish at low
+ * resolution.
+ */
+export function stampDrillGeometry(
+  bitmap: Uint8Array,
+  widthPx: number,
+  heightPx: number,
+  holeGroups: DrillHoleGroup[],
+  slotGroups: DrillSlotGroup[],
+  opts: { pxPerMm: number; mirror: boolean },
+  value: 0 | 1
+): HolePaintCounts {
+  const k = opts.pxPerMm
+  const toPx = (x: number, y: number): [number, number] =>
+    opts.mirror ? [widthPx - k * x, heightPx - k * y] : [k * x, heightPx - k * y]
+
+  let holeCount = 0
+  let slotCount = 0
+  let nonFinite = 0
+  let badDiameter = 0
+
+  // Distance from (px,py) to segment a-b, squared.
+  const stampCapsule = (ax: number, ay: number, bx: number, by: number, r: number) => {
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - r))
+    const x1 = Math.min(widthPx - 1, Math.ceil(Math.max(ax, bx) + r))
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - r))
+    const y1 = Math.min(heightPx - 1, Math.ceil(Math.max(ay, by) + r))
+    const dx = bx - ax
+    const dy = by - ay
+    const len2 = dx * dx + dy * dy
+    const r2 = r * r
+    for (let y = y0; y <= y1; y++) {
+      const py = y + 0.5
+      const row = y * widthPx
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5
+        let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0
+        t = t < 0 ? 0 : t > 1 ? 1 : t
+        const ex = px - (ax + t * dx)
+        const ey = py - (ay + t * dy)
+        if (ex * ex + ey * ey <= r2) bitmap[row + x] = value
+      }
+    }
+  }
+
+  for (const group of holeGroups) {
+    const r = (group.diameterMm * k) / 2
+    if (!(r > 0)) { badDiameter += group.holes.length; continue }
+    const rPx = Math.max(r, 0.75)
+    for (const h of group.holes) {
+      if (!Number.isFinite(h.x) || !Number.isFinite(h.y)) { nonFinite++; continue }
+      const [cx, cy] = toPx(h.x, h.y)
+      stampCapsule(cx, cy, cx, cy, rPx)
+      holeCount++
+    }
+  }
+  for (const group of slotGroups) {
+    const r = (group.diameterMm * k) / 2
+    if (!(r > 0)) { badDiameter += group.slots.length; continue }
+    const rPx = Math.max(r, 0.75)
+    for (const s of group.slots) {
+      if (![s.start.x, s.start.y, s.end.x, s.end.y].every(Number.isFinite)) { nonFinite++; continue }
+      const [ax, ay] = toPx(s.start.x, s.start.y)
+      const [bx, by] = toPx(s.end.x, s.end.y)
+      stampCapsule(ax, ay, bx, by, rPx)
+      slotCount++
+    }
+  }
   return { holeCount, slotCount, nonFinite, badDiameter }
 }
 

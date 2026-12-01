@@ -6,10 +6,11 @@ import { shareRecipientProblem } from "@/lib/share/tokens"
 
 // The only unauthenticated, externally-linkable page in the app — a plotter
 // or drill shop opens this straight from an email, no ProPCB account
-// involved. Deliberately does NOT import Navbar from portal-main.tsx (that
-// would pull the whole marketing/tool shell and its Zustand store into a
-// public page that has no business touching either) — a minimal standalone
-// layout instead, mirroring (auth)/layout.tsx's own centered-card shape.
+// involved. Deliberately does NOT render the site Navbar (navbar.tsx) — it is
+// customer-site chrome with no place on a public page, and it used to pull the
+// whole marketing/tool shell and its Zustand store in via portal-main.tsx
+// (now split out) — a minimal standalone layout instead, mirroring
+// (auth)/layout.tsx's own centered-card shape.
 export const dynamic = "force-dynamic"
 
 export function generateMetadata(): Metadata {

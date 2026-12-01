@@ -1,4 +1,4 @@
-import { Navbar } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
 import { FAB_CAPABILITIES as CAP } from "@/lib/fab-capabilities"
 
 interface Spec {
