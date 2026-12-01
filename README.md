@@ -6,7 +6,7 @@ This file tracks **what exists and what's been done**. For setup instructions se
 
 ## What's here
 
-- **Marketing site + Panelization tool** (`portal-main.tsx`) — Home, PCB Order (quoting), CAM Panelization, Assembly, Shop, Blog. Client-side page switcher, URL-synced.
+- **Marketing site + Panelization tool** (`portal-main.tsx`, `navbar.tsx`, `panelization-page.tsx`) — Home, PCB Order (quoting), CAM Panelization, Assembly, Shop, Blog. Client-side page switcher, URL-synced.
 - **Real backend** (App Router + Prisma + PostgreSQL) — auth, admin-editable pricing, orders, customer↔staff messaging, account/address book, staff management, blog/shop/testimonials CMS.
 - **Gerber/Excellon engine** (`src/lib/gerber-parser.ts`, `panelization-engine.ts`, `gerber-exporter.ts`) — custom RS-274X + Excellon parsers, panel layout math, RS-274X/Excellon export, film-plot PDF rendering. No external services; rendering runs in a Web Worker via `@tracespace`.
 - **CAM job library + sharing** — save/reload CAM tool sessions with workflow status and derived health, email role-specific output bundles (film/drill/test) to saved contacts via expiring per-recipient links, and staff visibility into jobs the customer has linked to an order or shared with the team.

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server"
 import crypto from "crypto"
 import { db } from "@/lib/db"
+import { limitRequest, tooMany } from "@/lib/request-limit"
 import { sendPasswordResetEmail } from "@/lib/email"
 
 export async function POST(req: Request) {
+  const wait = limitRequest(req, "forgot", 5, 3600000)
+  if (wait) return tooMany(wait)
   const { email } = await req.json()
 
   if (!email || typeof email !== "string") {

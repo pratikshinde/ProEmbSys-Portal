@@ -1,7 +1,13 @@
+import { redirect } from "next/navigation"
+import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import PricingRatesTable from "@/components/admin/pricing-rates-table"
 
 export default async function AdminPricingPage() {
+  const session = await auth()
+  if (!session?.user) redirect("/login?callbackUrl=/admin/pricing")
+  if (session.user.role !== "ADMIN") redirect("/admin")
+
   const rows = await db.pricingRate.findMany({ orderBy: [{ category: "asc" }, { sortOrder: "asc" }] })
   const rates = rows.map((r) => ({
     id: r.id,

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server"
 import bcrypt from "bcryptjs"
 import { db } from "@/lib/db"
+import { limitRequest, tooMany } from "@/lib/request-limit"
 
 export async function POST(req: Request) {
+  const wait = limitRequest(req, "reset", 10, 3600000)
+  if (wait) return tooMany(wait)
   const { token, newPassword } = await req.json()
 
   if (!token || !newPassword || typeof token !== "string" || typeof newPassword !== "string") {

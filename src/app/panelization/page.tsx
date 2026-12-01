@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/lib/auth"
-import { Navbar, PanelizationPage } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
+import { PanelizationPage } from "@/components/panelization-page"
 
 export default async function PanelizationRoute() {
   const session = await auth()

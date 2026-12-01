@@ -1,71 +1,22 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import GerberViewer from './gerber-viewer';
-import ArrayLayoutCanvas from './array-layout-canvas';
-import StencilPreviewCanvas from './stencil-preview-canvas';
-import LayerPanel from './layer-panel';
-import DesignsPanel from './designs-panel';
-import PanelConfigPanel from './panel-config';
-import ExportPanel from './export-panel';
-import DfmPanel from './dfm-panel';
-import RoutingPanel from './routing-panel';
-import GcodePanel from './gcode-panel';
-import StencilPanel from './stencil-panel';
-import AoiPanel from './aoi-panel';
-import SharingPanel from './sharing-panel';
-import { Button } from './ui/button';
-import { Layers, LayoutGrid, FileText, Download, Cpu, ChevronLeft, ChevronRight, ShieldCheck, Scissors, Terminal, Boxes, Square, Stamp, Share2, ScanEye } from 'lucide-react';
-import { useAppStore } from '../lib/store';
-import { loadCamJobById } from '../lib/load-cam-job';
 import JSZip from 'jszip';
 import { analyzeGerberSet, GerberQuoteAnalysis } from '../lib/gerber-analysis';
 import type { PcbQuoteBreakdownV2 } from '../lib/pricing-engine';
 import { toast } from '@/hooks/use-toast';
-import { useSession, signOut } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AddressRecord } from '@/components/account/account-client';
-import { NotificationBell } from '@/components/production/notification-bell';
 import { SOLDER_MASK_SWATCH } from '@/lib/solder-mask-colors';
 import BoardPreview from './board-preview';
 import type { BoardColorName } from '@/lib/board-colors';
 import { loadRazorpayScript } from '@/lib/load-razorpay-script';
+import { C, Btn, useIsMobile } from './portal-ui';
+import { Navbar } from './navbar';
 
-
-// ─── DESIGN TOKENS ────────────────────────────────────────────────────────────
-const C = {
-  bg0:      "#020d1f",   // deepest background
-  bg1:      "#061628",   // page background
-  bg2:      "#0a1e38",   // card background
-  bg3:      "#0f2848",   // elevated card
-  bg4:      "#162f52",   // hover state
-  border:   "#1a3a5c",   // subtle border
-  border2:  "#234d78",   // active border
-  accent:   "#0ea5e9",   // primary accent (sky blue)
-  accent2:  "#38bdf8",   // lighter accent
-  accentDim:"rgba(14,165,233,0.12)",
-  accentGlow:"rgba(14,165,233,0.25)",
-  gold:     "#f59e0b",   // highlight gold
-  green:    "#10b981",   // success
-  red:      "#ef4444",
-  text0:    "#f0f8ff",   // primary text
-  text1:    "#94b8d4",   // secondary text
-  text2:    "#4a6f94",   // muted text
-  text3:    "#2a4a6a",   // very muted
-};
-
-const NAV_ITEMS: { key: string; label: string; href?: string }[] = [
-  { key:"home",  label:"Home" },
-  { key:"order", label:"PCB Order" },
-  { key:"panel", label:"Panelization", href:"/panelization" },
-  { key:"assembly", label:"Assembly" },
-  { key:"shop",  label:"Shop" },
-  { key:"blog",  label:"Blog" },
-  { key:"capabilities", label:"Fab Capabilities", href:"/fab-capabilities" },
-];
 
 const PCB_SPECS = {
   layers:  ["1","2","4","6","8"],
@@ -77,18 +28,6 @@ const PCB_SPECS = {
 };
 
 // ─── SHARED UI COMPONENTS ─────────────────────────────────────────────────────
-
-function Btn({ children, variant="primary", onClick, style={}, full=false, disabled=false }: { children: React.ReactNode; variant?: "primary" | "outline" | "ghost" | "dark" | "gold"; onClick?: any; style?: React.CSSProperties; full?: boolean; disabled?: boolean }) {
-  const base = { border:"none", borderRadius:8, cursor: disabled?"not-allowed":"pointer", fontFamily:"'DM Sans',sans-serif", fontWeight:700, fontSize:14, transition:"all 0.18s", display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6, width: full?"100%":"auto", opacity: disabled?0.55:1 };
-  const variants = {
-    primary:  { background: C.accent, color:"#fff", padding:"11px 24px", boxShadow:`0 0 20px ${C.accentGlow}` },
-    outline:  { background:"transparent", color:C.accent, border:`1.5px solid ${C.border2}`, padding:"10px 22px" },
-    ghost:    { background:"transparent", color:C.text1, border:`1px solid ${C.border}`, padding:"9px 18px" },
-    dark:     { background:C.bg3, color:C.accent2, border:`1px solid ${C.border2}`, padding:"11px 24px" },
-    gold:     { background:C.gold, color:"#020d1f", padding:"12px 28px", fontWeight:800 },
-  };
-  return <button onClick={onClick} disabled={disabled} style={{...base,...variants[variant],...style}}>{children}</button>;
-}
 
 function Tag({ children, color="blue" }) {
   const colors = {
@@ -130,179 +69,6 @@ function CircuitBg({ opacity=0.04 }) {
           {(r+c)%5===0&&<line x1={c*80+32} y1={r*64+59} x2={c*80+32} y2={r*64+70} stroke={C.accent} strokeWidth={0.5}/>}
         </g>
       )))}</svg>
-  );
-}
-
-// ─── NAVBAR ──────────────────────────────────────────────────────────────────
-
-// SSR-safe media query — false on the server, corrected right after
-// hydration (same client-only pattern as the sidebar width below).
-function useIsMobile(maxWidth = 920) {
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(`(max-width: ${maxWidth}px)`);
-    const update = () => setIsMobile(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, [maxWidth]);
-  return isMobile;
-}
-
-export function Navbar({ page, setPage, cartCount = 0 }: { page?: string; setPage?: (p: string) => void; cartCount?: number }) {
-  const { data: session, status } = useSession();
-  const router = useRouter();
-  // 1080 rather than 920: with nowrap nav labels ("Fab Capabilities" etc.)
-  // the single-line desktop nav needs ~1100px before it crowds the actions.
-  const isMobile = useIsMobile(1080);
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Standalone usage (fab-capabilities, orders pages) has no switcher `page`
-  // state to flip — navigate to "/" with a ?page= param instead, which App
-  // reads on load to jump straight to that section.
-  const goToPage = (key: string) => {
-    setMenuOpen(false);
-    if (setPage) setPage(key); else router.push(key === "home" ? "/" : `/?page=${key}`);
-  };
-  // Real hrefs so middle-click / open-in-new-tab / bookmarks work; left-click
-  // is intercepted to keep the smooth client-side switch.
-  const hrefFor = (key: string) => (key === "home" ? "/" : `/?page=${key}`);
-
-  const navLinks = NAV_ITEMS.map(({key,label,href}) => href ? (
-    <Link key={key} href={href} onClick={()=>setMenuOpen(false)} style={{ background:"transparent", padding: isMobile?"12px 14px":"7px 14px", borderRadius:8, fontSize: isMobile?15:13.5, textDecoration:"none", fontFamily:"'DM Sans',sans-serif", color:C.text1, fontWeight:400, transition:"all 0.15s", display:"block", whiteSpace:"nowrap" }}
-      onMouseEnter={e=>{ e.currentTarget.style.background=C.bg3; e.currentTarget.style.color=C.text0; }}
-      onMouseLeave={e=>{ e.currentTarget.style.background="transparent"; e.currentTarget.style.color=C.text1; }}>
-      {label}
-    </Link>
-  ) : (
-    <a key={key} href={hrefFor(key)} onClick={e=>{ e.preventDefault(); goToPage(key); }}
-      style={{ background: page===key ? C.accentDim : "transparent", border:"none", padding: isMobile?"12px 14px":"7px 14px", borderRadius:8, fontSize: isMobile?15:13.5, cursor:"pointer", textDecoration:"none", fontFamily:"'DM Sans',sans-serif", color: page===key ? C.accent2 : C.text1, fontWeight: page===key ? 700 : 400, transition:"all 0.15s", display:"block", whiteSpace:"nowrap" }}
-      onMouseEnter={e=>{ if(page!==key){ e.currentTarget.style.background=C.bg3; e.currentTarget.style.color=C.text0; }}}
-      onMouseLeave={e=>{ if(page!==key){ e.currentTarget.style.background="transparent"; e.currentTarget.style.color=C.text1; }}}>
-      {label}
-    </a>
-  ));
-
-  const isStaff = session?.user?.role === "ADMIN" || session?.user?.role === "ENGINEER";
-
-  // A real, always-visible nav link (not tucked in the account dropdown) so
-  // staff can jump straight to shop-floor tracking from anywhere on the site.
-  const productionNavLink = isStaff ? (
-    <Link key="production" href="/admin/production" onClick={()=>setMenuOpen(false)}
-      style={{ background:"transparent", padding: isMobile?"12px 14px":"7px 14px", borderRadius:8, fontSize: isMobile?15:13.5, textDecoration:"none", fontFamily:"'DM Sans',sans-serif", color:C.accent2, fontWeight:600, transition:"all 0.15s", display:"block", whiteSpace:"nowrap" }}
-      onMouseEnter={e=>{ e.currentTarget.style.background=C.bg3; }}
-      onMouseLeave={e=>{ e.currentTarget.style.background="transparent"; }}>
-      Production
-    </Link>
-  ) : null;
-
-  const accountMenu = status === "authenticated" ? (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button style={{ fontSize:13, color:C.text1, fontFamily:"'DM Sans',sans-serif", background:"transparent", border:"none", cursor:"pointer", padding:"6px 4px" }}>
-          {session?.user?.name || session?.user?.email}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {isStaff && (
-          <>
-            <DropdownMenuItem asChild>
-              <Link href="/admin">Admin dashboard</Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href="/account">My Account</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/orders">My Orders</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/cam-jobs">My CAM Jobs</Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={()=>signOut({ callbackUrl: "/" })}>Sign out</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  ) : (
-    <Btn variant="ghost" onClick={()=>router.push("/login")} style={{ fontSize:13, padding:"7px 16px" }}>Sign in</Btn>
-  );
-
-  return (
-    <nav style={{ background:`${C.bg0}ee`, backdropFilter:"blur(16px)", borderBottom:`1px solid ${C.border}`, position:"sticky", top:0, zIndex:200 }}>
-      <div style={{ maxWidth:1100, margin:"0 auto", padding:"0 clamp(14px, 3vw, 28px)", height:62, display:"flex", alignItems:"center", gap:0 }}>
-        {/* Logo */}
-        <Link href="/" onClick={e=>{ e.preventDefault(); goToPage("home"); }} style={{ display:"flex", alignItems:"center", gap:10, marginRight: isMobile ? "auto" : 36, cursor:"pointer", flexShrink:0, textDecoration:"none" }}>
-          <div style={{ width:36, height:36, background:`linear-gradient(135deg, ${C.accent} 0%, #0369a1 100%)`, borderRadius:9, display:"flex", alignItems:"center", justifyContent:"center", boxShadow:`0 0 14px ${C.accentGlow}` }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <polygon points="12,2 20,7 20,17 12,22 4,17 4,7" fill="none" stroke="white" strokeWidth="1.5"/>
-              <circle cx="12" cy="12" r="3" fill="white"/>
-              <line x1="12" y1="2" x2="12" y2="9" stroke="white" strokeWidth="1.2"/>
-              <line x1="12" y1="15" x2="12" y2="22" stroke="white" strokeWidth="1.2"/>
-            </svg>
-          </div>
-          <div>
-            <div style={{ fontFamily:"'DM Sans',sans-serif", fontSize:20, fontWeight:800, color:C.text0, lineHeight:1, letterSpacing:"-0.5px" }}>
-              Pro<span style={{ color:C.accent }}>PCB</span>
-            </div>
-            <div style={{ fontSize:8.5, color:C.text3, letterSpacing:1.8, fontFamily:"'DM Mono',monospace", marginTop:1 }}>PROEMBSYS TECHNOLOGIES</div>
-          </div>
-        </Link>
-
-        {/* Nav links — desktop only; mobile gets the drawer below */}
-        {!isMobile && <div style={{ display:"flex", gap:2, flex:1, alignItems:"center" }}>{navLinks}{productionNavLink}</div>}
-
-        {/* Right actions */}
-        <div style={{ display:"flex", gap:10, alignItems:"center", flexShrink:0 }}>
-          {isStaff && <NotificationBell variant="admin" />}
-          {cartCount>0 && (
-            <button onClick={()=>goToPage("shop")} aria-label={`Cart with ${cartCount} items — view in shop`} style={{ cursor:"pointer", background:C.accentDim, border:`1px solid ${C.border2}`, borderRadius:8, padding:"7px 14px", fontSize:13, color:C.accent2, fontFamily:"'DM Sans',sans-serif", fontWeight:700 }}>
-              🛒 {cartCount}
-            </button>
-          )}
-          {!isMobile && accountMenu}
-          {/* Suppress the quote CTA when the user is already on the order page */}
-          {!isMobile && page !== "order" && (
-            <Btn variant="primary" onClick={()=>goToPage("order")} style={{ fontSize:13, padding:"8px 18px" }}>Get Quote →</Btn>
-          )}
-          {isMobile && (
-            <button onClick={()=>setMenuOpen(o=>!o)} aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen}
-              style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:8, padding:"7px 12px", fontSize:18, lineHeight:1, color:C.text0, cursor:"pointer" }}>
-              {menuOpen ? "✕" : "☰"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile drawer */}
-      {isMobile && menuOpen && (
-        <div style={{ borderTop:`1px solid ${C.border}`, background:C.bg0, padding:"10px 16px 16px", display:"flex", flexDirection:"column", gap:2 }}>
-          {navLinks}
-          {productionNavLink}
-          <div style={{ height:1, background:C.border, margin:"8px 0" }}/>
-          {status === "authenticated" ? (
-            <>
-              <div style={{ fontSize:12, color:C.text2, padding:"4px 14px", fontFamily:"'DM Sans',sans-serif" }}>{session?.user?.name || session?.user?.email}</div>
-              {isStaff && (
-                <>
-                  <Link href="/admin" onClick={()=>setMenuOpen(false)} style={{ padding:"12px 14px", borderRadius:8, fontSize:15, textDecoration:"none", color:C.accent2, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>Admin dashboard</Link>
-                  <div style={{ height:1, background:C.border, margin:"8px 0" }}/>
-                </>
-              )}
-              <Link href="/account" onClick={()=>setMenuOpen(false)} style={{ padding:"12px 14px", borderRadius:8, fontSize:15, textDecoration:"none", color:C.text1, fontFamily:"'DM Sans',sans-serif" }}>My Account</Link>
-              <Link href="/orders" onClick={()=>setMenuOpen(false)} style={{ padding:"12px 14px", borderRadius:8, fontSize:15, textDecoration:"none", color:C.text1, fontFamily:"'DM Sans',sans-serif" }}>My Orders</Link>
-              <Link href="/cam-jobs" onClick={()=>setMenuOpen(false)} style={{ padding:"12px 14px", borderRadius:8, fontSize:15, textDecoration:"none", color:C.text1, fontFamily:"'DM Sans',sans-serif" }}>My CAM Jobs</Link>
-              <button onClick={()=>signOut({ callbackUrl: "/" })} style={{ padding:"12px 14px", borderRadius:8, fontSize:15, textAlign:"left", background:"transparent", border:"none", color:C.text1, cursor:"pointer", fontFamily:"'DM Sans',sans-serif" }}>Sign out</button>
-            </>
-          ) : (
-            <Btn variant="ghost" full onClick={()=>{ setMenuOpen(false); router.push("/login"); }} style={{ fontSize:14, padding:"11px 0", marginBottom:8 }}>Sign in</Btn>
-          )}
-          {page !== "order" && (
-            <Btn variant="primary" full onClick={()=>goToPage("order")} style={{ fontSize:14, padding:"11px 0" }}>Get Quote →</Btn>
-          )}
-        </div>
-      )}
-    </nav>
   );
 }
 
@@ -1815,245 +1581,6 @@ function PCBOrderPage() {
   );
 }
 
-// ─── PANELIZATION PAGE ────────────────────────────────────────────────────────
-
-const SIDEBAR_MIN_W = 280;
-const SIDEBAR_MAX_W = 600;
-
-function getDefaultSidebarWidth() {
-  if (typeof window === 'undefined') return 340;
-  const vw = window.innerWidth;
-  if (vw < 640) return vw * 0.85;      // Mobile: 85% of viewport
-  if (vw < 1024) return vw * 0.4;      // Tablet: 40%
-  if (vw < 1440) return 380;           // Small desktop
-  return 420;                          // Large desktop
-}
-
-export function PanelizationPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(340);
-  const resizing = useRef(false);
-  const startX = useRef(0);
-  const startW = useRef(0);
-  const activeTab = useAppStore(s => s.activeTab);
-  const setActiveTab = useAppStore(s => s.setActiveTab);
-  const camMode = useAppStore(s => s.camMode);
-  const setCamMode = useAppStore(s => s.setCamMode);
-  const layers = useAppStore(s => s.layers);
-
-  const onResizeStart = useCallback((e) => {
-    e.preventDefault();
-    resizing.current = true;
-    startX.current = e.clientX;
-    startW.current = sidebarWidth;
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-  }, [sidebarWidth]);
-
-  // Set responsive sidebar width after hydration (client-side only)
-  useEffect(() => {
-    setSidebarWidth(getDefaultSidebarWidth());
-  }, []);
-
-  // Recalculate sidebar width on window resize (snap to responsive default if it exceeds viewport)
-  useEffect(() => {
-    const onWindowResize = () => {
-      setSidebarWidth(prev => {
-        const vw = window.innerWidth;
-        const maxAllowed = vw < 640 ? vw * 0.85 : Math.min(SIDEBAR_MAX_W, vw * 0.55);
-        return Math.min(prev, maxAllowed);
-      });
-    };
-    window.addEventListener('resize', onWindowResize);
-    return () => window.removeEventListener('resize', onWindowResize);
-  }, []);
-
-  useEffect(() => {
-    const onMove = (e) => {
-      if (!resizing.current) return;
-      const delta = e.clientX - startX.current;
-      const next = Math.min(SIDEBAR_MAX_W, Math.max(SIDEBAR_MIN_W, startW.current + delta));
-      setSidebarWidth(next);
-    };
-    const onUp = () => {
-      if (!resizing.current) return;
-      resizing.current = false;
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, []);
-
-  // ?load=<jobId> — reload a saved CAM job, mirroring PCBOrderPage's own
-  // ?reorder= effect. No session check needed here (unlike that one): this
-  // whole route already sits behind the auth gate in
-  // src/app/panelization/page.tsx. Runs once on mount; loading a job while
-  // the tool already has layers confirms first, same discipline
-  // designs-panel.tsx already uses for "remove design".
-  useEffect(() => {
-    const loadId = new URLSearchParams(window.location.search).get('load');
-    if (!loadId) return;
-    if (layers.length > 0 && !confirm('Load this saved job? Your current unsaved work will be replaced.')) return;
-    (async () => {
-      const result = await loadCamJobById(loadId);
-      if (result.ok) {
-        if (result.missingFiles.length > 0) {
-          toast({
-            title: 'Job loaded with missing layers',
-            description: `${result.name} — could not restore: ${result.missingFiles.join(', ')}`,
-            variant: 'destructive',
-          });
-        } else {
-          toast({ title: 'Job loaded', description: result.name });
-        }
-      } else {
-        toast({ title: 'Could not load job', description: result.error });
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <div style={{ display:"flex", flexDirection:"column", background:C.bg0, color:C.text0, height:"calc(100vh - 62px)", overflow:"hidden" }}>
-      {/* Sub Header for Panelizer */}
-      <header style={{ height:48, borderBottom:`1px solid ${C.border}`, background:`${C.bg0}ee`, backdropFilter:"blur(16px)", display:"flex", alignItems:"center", padding:"0 16px", gap:12, flexShrink:0 }}>
-        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-          <Cpu style={{ width:20, height:20, color:C.accent }} />
-          <h2 style={{ fontSize:14, fontWeight:700, letterSpacing:"-0.3px", fontFamily:"'DM Sans',sans-serif", color:C.text0, margin:0 }}>
-            ProPCB CAM Suite
-          </h2>
-          <span style={{ fontSize:10, color:C.text3, background:C.bg3, padding:"2px 8px", borderRadius:4, fontFamily:"'DM Mono',monospace", letterSpacing:0.5 }}>
-            v1.0
-          </span>
-        </div>
-
-        {/* Tab buttons */}
-        <div style={{ display:"flex", gap:4, marginLeft:24 }}>
-          {[
-            { key: 'layers' as const, icon: Layers, label: 'Layers' },
-            { key: 'designs' as const, icon: Boxes, label: 'Designs' },
-            { key: 'dfm' as const, icon: ShieldCheck, label: 'DFM Check' },
-            { key: 'panel' as const, icon: LayoutGrid, label: 'Panel Config' },
-            // Info & Export sits here (before Routing/G-Code/Stencil, not
-            // after) so the part number is entered before those tabs bake
-            // it into generated filenames — visiting them first previously
-            // meant downloading files stamped with the "PCB"/"PCB-001"
-            // placeholder instead of the real part number.
-            { key: 'export' as const, icon: Download, label: 'Info & Export' },
-            { key: 'routing' as const, icon: Scissors, label: 'Routing' },
-            { key: 'gcode' as const, icon: Terminal, label: 'G-Code' },
-            { key: 'stencil' as const, icon: Stamp, label: 'Stencil' },
-            { key: 'aoi' as const, icon: ScanEye, label: 'AOI' },
-            { key: 'sharing' as const, icon: Share2, label: 'Sharing' },
-          ].filter(t => camMode === 'multi' || t.key !== 'designs').map(({ key, icon: Icon, label }) => (
-            <button
-              key={key}
-              onClick={() => {
-                setActiveTab(key);
-                if (window.innerWidth < 768) setSidebarOpen(true);
-              }}
-              style={{
-                display:"flex", alignItems:"center", gap:6, padding:"6px 12px", borderRadius:7, fontSize:12, cursor:"pointer", transition:"all 0.15s", fontFamily:"'DM Sans',sans-serif",
-                background: activeTab === key ? C.accentDim : "transparent",
-                color: activeTab === key ? C.accent2 : C.text2,
-                border: activeTab === key ? `1px solid ${C.border2}` : "1px solid transparent",
-                fontWeight: activeTab === key ? 700 : 400,
-              }}
-            >
-              <Icon style={{ width:14, height:14 }} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Tool-wide mode switch — single-board (classic) vs multi-design pack.
-            Lives here rather than inside a tab because it gates which TABS
-            exist at all, and stays visible with the sidebar collapsed. */}
-        <div style={{ marginLeft:"auto", display:"flex", gap:2, background:C.bg3, padding:3, borderRadius:8, border:`1px solid ${C.border}` }}>
-          {[
-            { key: 'single' as const, icon: Square, label: 'Single Design', title: 'One board, panelized across a rows × columns grid. Imports add to the same board.' },
-            { key: 'multi' as const, icon: Boxes, label: 'Multi-Design', title: 'Several different boards packed onto one panel. Each imported archive becomes its own design.' },
-          ].map(({ key, icon: Icon, label, title }) => (
-            <button
-              key={key}
-              onClick={() => setCamMode(key)}
-              title={`${title}\n\nSwitching clears the computed panel, routing and G-code — your imported layers are kept.`}
-              style={{
-                display:"flex", alignItems:"center", gap:6, padding:"5px 11px", borderRadius:6, fontSize:12, cursor:"pointer", transition:"all 0.15s", fontFamily:"'DM Sans',sans-serif",
-                background: camMode === key ? C.accent : "transparent",
-                color: camMode === key ? "#fff" : C.text2,
-                border: "none",
-                fontWeight: camMode === key ? 700 : 400,
-              }}
-            >
-              <Icon style={{ width:13, height:13 }} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Sidebar toggle */}
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:6, padding:"4px 8px", cursor:"pointer", color:C.text2, display:"flex", alignItems:"center" }}
-        >
-          {sidebarOpen ? (
-            <ChevronRight style={{ width:16, height:16 }} />
-          ) : (
-            <ChevronLeft style={{ width:16, height:16 }} />
-          )}
-        </button>
-      </header>
-
-      {/* Main workspace */}
-      <div style={{ flex:1, display:"flex", overflow:"hidden", minHeight:0 }}>
-        {/* Sidebar */}
-        {sidebarOpen && (
-          <aside
-            style={{ borderRight:`1px solid ${C.border}`, background:`${C.bg1}cc`, flexShrink:0, display:"flex", flexDirection:"column", overflow:"hidden", position:"relative", width:sidebarWidth }}
-          >
-            <div style={{ flex:1, minHeight:0, overflowY:"auto" }}>
-              <div style={{ padding:12, height:"100%" }}>
-                {activeTab === 'layers' && <LayerPanel />}
-                {activeTab === 'designs' && <DesignsPanel />}
-                {activeTab === 'dfm' && <DfmPanel />}
-                {activeTab === 'panel' && <PanelConfigPanel />}
-                {activeTab === 'routing' && <RoutingPanel />}
-                {activeTab === 'gcode' && <GcodePanel />}
-                {activeTab === 'stencil' && <StencilPanel />}
-                {activeTab === 'aoi' && <AoiPanel />}
-                {activeTab === 'export' && <ExportPanel />}
-                {activeTab === 'sharing' && <SharingPanel />}
-              </div>
-            </div>
-            {/* Drag handle */}
-            <div
-              onMouseDown={onResizeStart}
-              style={{ position:"absolute", top:0, right:0, width:8, height:"100%", cursor:"col-resize", zIndex:10 }}
-              title="Drag to resize"
-            >
-              <div style={{ position:"absolute", left:"50%", top:"50%", transform:"translate(-50%,-50%)", width:2, height:32, borderRadius:2, background:C.border2, transition:"background 0.15s" }} />
-            </div>
-          </aside>
-        )}
-
-        {/* Canvas area — the G-Code tab swaps the usual Gerber/panel viewer
-            for a CNC-bed + array-cell placement preview, since the board
-            artwork isn't the useful thing to look at while configuring the
-            Multi-Panel Array. */}
-        <main style={{ flex:1, position:"relative", minHeight:0 }}>
-          {activeTab === 'gcode' ? <ArrayLayoutCanvas /> : activeTab === 'stencil' ? <StencilPreviewCanvas /> : <GerberViewer />}
-        </main>
-      </div>
-    </div>
-  );
-}
-
 // ─── ASSEMBLY PAGE ────────────────────────────────────────────────────────────
 
 function AssemblyPage() {
@@ -2531,8 +2058,40 @@ function BlogPage() {
 
 // ─── FOOTER ───────────────────────────────────────────────────────────────────
 
-function Footer({ setPage }) {
-  const router = useRouter();
+// Footer link targets: `page` is a section of the home switcher, `href` is a
+// real route. Entries with neither have no destination yet, so they render as
+// plain text rather than as links that look clickable but do nothing.
+type FooterLink = { label: string; page?: string; href?: string };
+
+const FOOTER_COLUMNS: [string, FooterLink[]][] = [
+  ["Services", [
+    { label:"PCB Fabrication", page:"order" },
+    { label:"Panelization CAM", href:"/panelization" },
+    { label:"PCB Assembly", page:"assembly" },
+    { label:"Electronics Shop", page:"shop" },
+  ]],
+  ["Company", [
+    { label:"About Us" },
+    { label:"Blog", page:"blog" },
+    { label:"Careers" },
+    { label:"Contact" },
+  ]],
+  ["Support", [
+    { label:"Track Order", href:"/orders" },
+    { label:"DRC Guidelines" },
+    { label:"Gerber Guide" },
+    { label:"FAQ" },
+  ]],
+];
+
+const FOOTER_LEGAL = ["Privacy Policy", "Terms of Use", "Shipping Policy"];
+
+function Footer({ setPage }: { setPage: (p: string) => void }) {
+  // Real anchors (not onClick divs) so taps, long-press / open-in-new-tab and
+  // keyboard focus all work, with a usable tap target on phones.
+  const linkStyle: React.CSSProperties = { display:"block", fontSize:13, color:C.text2, padding:"6px 0", textDecoration:"none", transition:"color 0.15s" };
+  const hoverOn = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.color = C.accent2; };
+  const hoverOff = (e: React.MouseEvent<HTMLElement>) => { e.currentTarget.style.color = C.text2; };
   return (
     <footer style={{ background:C.bg0, borderTop:`1px solid ${C.border}`, padding:"48px 40px 28px", fontFamily:"'DM Sans',sans-serif" }}>
       <div style={{ maxWidth:1000, margin:"0 auto" }}>
@@ -2560,32 +2119,26 @@ function Footer({ setPage }) {
               <div>Bangalore, Karnataka — 560001</div>
             </div>
           </div>
-          {([
-            ["Services",   [["order","PCB Fabrication"],["panel","Panelization CAM"],["assembly","PCB Assembly"],["shop","Electronics Shop"]]],
-            ["Company",    [["home","About Us"],["blog","Blog"],["home","Careers"],["home","Contact"]]],
-            ["Support",    [["home","Track Order"],["home","DRC Guidelines"],["home","Gerber Guide"],["home","FAQ"]]],
-          ] as const).map(([title,links])=>(
+          {FOOTER_COLUMNS.map(([title, links])=>(
             <div key={title}>
               <div style={{ fontSize:11, fontWeight:700, color:C.text2, letterSpacing:1.5, marginBottom:16, fontFamily:"'DM Mono',monospace" }}>{title.toUpperCase()}</div>
-              {links.map((link) => {
-                const page = link[0]
-                const label = link[1]
-                return (
-                  <div key={label} onClick={()=>page === "panel" ? router.push("/panelization") : setPage(page)} style={{ fontSize:13, color:C.text2, marginBottom:9, cursor:"pointer", transition:"color 0.15s" }}
-                    onMouseEnter={e=>e.currentTarget.style.color=C.accent2} onMouseLeave={e=>e.currentTarget.style.color=C.text2}>
-                    {label}
-                  </div>
+              {links.map(({ label, page, href }) => {
+                if (page) return (
+                  <a key={label} href={page === "home" ? "/" : `/?page=${page}`} onClick={e=>{ e.preventDefault(); setPage(page); }} style={linkStyle} onMouseEnter={hoverOn} onMouseLeave={hoverOff}>{label}</a>
                 )
+                if (href) return (
+                  <Link key={label} href={href} style={linkStyle} onMouseEnter={hoverOn} onMouseLeave={hoverOff}>{label}</Link>
+                )
+                // No destination yet — dimmed (touch screens have no cursor to hint "not a link").
+                return <div key={label} style={{ ...linkStyle, color:C.text3 }}>{label}</div>
               })}
             </div>
           ))}
         </div>
-        <div style={{ borderTop:`1px solid ${C.border}`, paddingTop:20, display:"flex", justifyContent:"space-between", alignItems:"center", fontSize:12, color:C.text3 }}>
+        <div style={{ borderTop:`1px solid ${C.border}`, paddingTop:20, display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:12, fontSize:12, color:C.text3 }}>
           <span>© 2026 ProEmbSys Technologies Pvt Ltd. All rights reserved.</span>
-          <div style={{ display:"flex", gap:16 }}>
-            <span style={{ cursor:"pointer" }}>Privacy Policy</span>
-            <span style={{ cursor:"pointer" }}>Terms of Use</span>
-            <span style={{ cursor:"pointer" }}>Shipping Policy</span>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 16px" }}>
+            {FOOTER_LEGAL.map(label => <span key={label}>{label}</span>)}
           </div>
         </div>
       </div>
@@ -2597,8 +2150,11 @@ function Footer({ setPage }) {
 
 const PAGE_KEYS = ["home", "order", "assembly", "shop", "blog"];
 
-export default function App() {
-  const [page, setPageState] = useState("home");
+export default function App({ initialPage }: { initialPage?: string }) {
+  // Seeded from ?page= by the server (src/app/page.tsx) so the requested section
+  // is already in the first HTML — nav links then work before client JS hydrates,
+  // which on a slow phone can take a while.
+  const [page, setPageState] = useState(initialPage && PAGE_KEYS.includes(initialPage) ? initialPage : "home");
   const [cart, setCart] = useState<Record<string, number>>({});
   const cartCount = Object.values(cart).reduce((a,b)=>a+b,0);
 

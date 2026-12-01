@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { auth } from "@/lib/auth"
-import { Navbar } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
 
 // One shared header across the whole site — /admin/** is not a separate app,
-// just a set of pages behind the same login. Navbar (portal-main.tsx) already
+// just a set of pages behind the same login. Navbar (navbar.tsx) already
 // carries the logo, the main nav, the notification bell, and the account menu
 // for every other page (Home, /orders, /account, /fab-capabilities); admin
 // pages use the exact same component instead of their own look, and only add

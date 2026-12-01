@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 import Link from "next/link"
 import ReactMarkdown from "react-markdown"
 import { db } from "@/lib/db"
-import { Navbar } from "@/components/portal-main"
+import { Navbar } from "@/components/navbar"
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params

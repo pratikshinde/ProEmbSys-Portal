@@ -277,3 +277,14 @@ export async function sendShareBundleEmail(input: ShareBundleEmailInput): Promis
   })
   return { id: result.id, dryRun: false }
 }
+
+/** Passwordless-login one-time code (6 digits, 10 minutes). */
+export async function sendLoginOtpEmail(to: string, code: string) {
+  await sendEmail({
+    from: FROM,
+    to,
+    subject: `${code} is your ProPCB sign-in code`,
+    text: `Your ProPCB sign-in code is ${code}.\n\nIt expires in 10 minutes. If you didn't try to sign in, ignore this email — nobody can sign in without your authenticator app as well.`,
+    html: `<p>Your ProPCB sign-in code is:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>It expires in 10 minutes. If you didn't try to sign in, ignore this email.</p>`,
+  })
+}
