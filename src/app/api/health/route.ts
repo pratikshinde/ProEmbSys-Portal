@@ -16,12 +16,12 @@ export async function GET() {
       },
       { status: 200 }
     )
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
       {
         status: "unhealthy",
         database: "disconnected",
-        error: error?.message ?? "Database connection failed",
+        error: error instanceof Error ? error.message : "Database connection failed",
       },
       { status: 503 }
     )

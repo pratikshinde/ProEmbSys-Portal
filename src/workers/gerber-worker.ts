@@ -125,7 +125,7 @@ function parseGerber(content: string): GerberWorkerResult {
   let fragment: string
   try {
     const elem = renderFragment(image)
-    fragment = toHtml(elem as any, { space: 'svg' })
+    fragment = toHtml(elem as unknown as Parameters<typeof toHtml>[0], { space: 'svg' })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     return emptyResult(`Tracespace render failed: ${msg}`)

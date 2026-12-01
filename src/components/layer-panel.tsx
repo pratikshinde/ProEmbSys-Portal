@@ -587,7 +587,7 @@ export default function LayerPanel() {
               </span>
             </div>
             <p className="text-[11px] text-red-300/80 leading-relaxed">
-              Drill file coordinates don't align with the board size. Apply a preset below or configure manually:
+              Drill file coordinates don&apos;t align with the board size. Apply a preset below or configure manually:
             </p>
             <div className="space-y-2 mt-2">
               {scaleMismatchedIds.map(id => {

@@ -540,7 +540,7 @@ export function generateStrokeFontGerberCommands(
         // First point: pen move (D02) — lift pen, move to start position
         const [cx0, cy0] = stroke[0]
         let lx0 = alignOffsetX + charXOffset + cx0 * fontSize
-        let ly0 = perpOffsetY + cy0 * fontSize
+        const ly0 = perpOffsetY + cy0 * fontSize
         if (text.mirrored) lx0 = -lx0
 
         const [wx0, wy0] = transformPoint(lx0, ly0, rotation, text.x, text.y)
@@ -550,7 +550,7 @@ export function generateStrokeFontGerberCommands(
         for (let i = 1; i < stroke.length; i++) {
           const [cx, cy] = stroke[i]
           let lx = alignOffsetX + charXOffset + cx * fontSize
-          let ly = perpOffsetY + cy * fontSize
+          const ly = perpOffsetY + cy * fontSize
           if (text.mirrored) lx = -lx
 
           const [wx, wy] = transformPoint(lx, ly, rotation, text.x, text.y)

@@ -2925,7 +2925,7 @@ export function generateNormalizedExcellon(
     // Coordinate lines: rewrite X/Y values with explicit decimals
     if (clean.includes('X') || clean.includes('Y') || clean.includes('x') || clean.includes('y')) {
       let newLine = ''
-      let remaining = clean
+      const remaining = clean
 
       // Process all X and Y values in the line
       const coordRegex = /([XY])([+-]?\d*\.?\d*)/gi

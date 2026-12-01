@@ -983,7 +983,7 @@ export default function GerberViewer() {
     )
 
     return elements
-  }, [panelResult, panelConfig, activeTab, visibleLayerTypes, layers, routingResult, boardContour, activeDesignId, viewMode, boardViewSide])
+  }, [panelResult, panelConfig, activeTab, visibleLayerTypes, layers, visibleLayers, isBoardMode, routingResult, boardContour, activeDesignId, viewMode, boardViewSide])
 
   // Route overlay — router tool paths, tabs and mouse bites.
   //
