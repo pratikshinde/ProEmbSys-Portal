@@ -68,6 +68,16 @@ export function Navbar({ page, setPage, cartCount = 0 }: { page?: string; setPag
     </Link>
   ) : null;
 
+  // Admin only — the website switches. The page and its API check the role too.
+  const settingsNavLink = session?.user?.role === "ADMIN" ? (
+    <Link key="settings" href="/admin/settings" onClick={()=>setMenuOpen(false)}
+      style={{ background:"transparent", padding: isMobile?"12px 14px":"7px 14px", borderRadius:8, fontSize: isMobile?15:13.5, textDecoration:"none", fontFamily:"'DM Sans',sans-serif", color:C.accent2, fontWeight:600, transition:"all 0.15s", display:"block", whiteSpace:"nowrap" }}
+      onMouseEnter={e=>{ e.currentTarget.style.background=C.bg3; }}
+      onMouseLeave={e=>{ e.currentTarget.style.background="transparent"; }}>
+      Settings
+    </Link>
+  ) : null;
+
   const accountMenu = status === "authenticated" ? (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -123,7 +133,7 @@ export function Navbar({ page, setPage, cartCount = 0 }: { page?: string; setPag
         </Link>
 
         {/* Nav links — desktop only; mobile gets the drawer below */}
-        {!isMobile && <div style={{ display:"flex", gap:2, flex:1, alignItems:"center" }}>{navLinks}{productionNavLink}</div>}
+        {!isMobile && <div style={{ display:"flex", gap:2, flex:1, alignItems:"center" }}>{navLinks}{productionNavLink}{settingsNavLink}</div>}
 
         {/* Right actions */}
         <div style={{ display:"flex", gap:10, alignItems:"center", flexShrink:0 }}>
@@ -152,6 +162,7 @@ export function Navbar({ page, setPage, cartCount = 0 }: { page?: string; setPag
         <div style={{ borderTop:`1px solid ${C.border}`, background:C.bg0, padding:"10px 16px 16px", display:"flex", flexDirection:"column", gap:2 }}>
           {navLinks}
           {productionNavLink}
+          {settingsNavLink}
           <div style={{ height:1, background:C.border, margin:"8px 0" }}/>
           {status === "authenticated" ? (
             <>

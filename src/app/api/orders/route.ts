@@ -1,6 +1,7 @@
 import { getSiteSettings } from "@/lib/site-settings"
 import { OPTION_KEYS, OPTION_LABELS, enabledOptions } from "@/lib/site-settings-shared"
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
+import { sendOrderPlacedEmails } from "@/lib/email"
 import { Prisma, DeliveryFormat } from "@prisma/client"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -150,6 +151,40 @@ export async function POST(req: Request) {
     })
     return created
   })
+
+  // Sent after the response, so a slow or failing mail server never delays or
+  // breaks the order. Saved quotes send nothing.
+  const customerEmail = session.user.email
+  if (placeOrder && customerEmail) {
+    const customerName = session.user.name
+    after(async () => {
+      try {
+        const admins = await db.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { email: true } })
+        await sendOrderPlacedEmails({
+          reference: order.reference,
+          orderId: order.id,
+          total: Number(order.total),
+          customerEmail,
+          customerName,
+          adminEmails: admins.map((a) => a.email),
+          details: [
+            ["Order", order.reference],
+            ["Board size", `${widthMm} × ${heightMm} mm`],
+            ["Layers", order.layers],
+            ["Quantity", String(order.qty)],
+            ["Surface finish", finish],
+            ["Solder mask", color],
+            ["Copper weight", copperWeight],
+            ["Thickness", thickness],
+            ["Express", express ? "Yes" : "No"],
+            ["File", order.fileName ?? "none"],
+          ],
+        })
+      } catch (err) {
+        console.error("[order-email] could not send", err)
+      }
+    })
+  }
 
   return NextResponse.json(order, { status: 201 })
 }
