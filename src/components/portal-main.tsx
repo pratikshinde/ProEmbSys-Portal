@@ -16,15 +16,17 @@ import type { BoardColorName } from '@/lib/board-colors';
 import { loadRazorpayScript } from '@/lib/load-razorpay-script';
 import { C, Btn, useIsMobile } from './portal-ui';
 import { Navbar } from './navbar';
+import { ORDER_OPTIONS, OPTION_KEYS, enabledOptions, layerText } from '@/lib/site-settings-shared';
+import { useSiteSettings } from '@/lib/use-site-settings';
 
 
 const PCB_SPECS = {
-  layers:  ["1","2","4","6","8"],
+  layers: ORDER_OPTIONS.layers,
   qty:     ["5","10","25","50","100","250","500"],
-  finish:  ["HASL (Lead-free)","Leaded HASL","ENIG","OSP","Immersion Silver","Hard Gold"],
-  color:   ["Green","Black","Blue","Red","White","Yellow"],
-  copper:  ["1 oz","2 oz","3 oz"],
-  thickness:["0.8mm","1.0mm","1.2mm","1.6mm","2.0mm"],
+  finish: ORDER_OPTIONS.finish,
+  color: ORDER_OPTIONS.color,
+  copper: ORDER_OPTIONS.copper,
+  thickness: ORDER_OPTIONS.thickness,
 };
 
 // ─── SHARED UI COMPONENTS ─────────────────────────────────────────────────────
@@ -186,6 +188,7 @@ function PCBSchematic() {
 }
 
 function HomePage({ setPage }) {
+  const layerRange = layerText(useSiteSettings());
   const isMobile = useIsMobile();
   const router = useRouter();
   const [activeService, setActiveService] = useState(0);
@@ -221,8 +224,8 @@ function HomePage({ setPage }) {
       key:"order", num:"01",
       headline:"PCB Fabrication",
       sub:"Instant Gerber-to-board",
-      detail:"Upload Gerber files and watch pricing update live. 1–8 layer boards, multiple surface finishes, express 48-hour manufacturing from our Bangalore facility.",
-      specs:["1–8 layers","HASL · ENIG · OSP · Immersion Silver","0.8 mm – 2.0 mm thickness","IPC-A-600 Class II/III"],
+      detail:"Upload Gerber files and watch pricing update live. Available in " + layerRange + ", with multiple surface finishes, from our Bangalore facility.",
+      specs:[layerRange,"HASL · ENIG · OSP · Immersion Silver","0.8 mm – 2.0 mm thickness","IPC-A-600 Class II/III"],
       badge:"48-hr EXPRESS",
       color: C.accent,
     },
@@ -921,6 +924,20 @@ function PCBOrderPage() {
   const heightMm = parseFloat(height) || 0;
   const hasValidDims = widthMm > 0 && heightMm > 0;
 
+  // Admin switches (/admin/settings). A choice that is off is not shown, and any
+  // selection of one (from a reorder, say) moves to the first choice that is on.
+  const settings = useSiteSettings();
+  useEffect(() => {
+    const fixes: Record<string, string> = {};
+    for (const key of OPTION_KEYS) {
+      const on = enabledOptions(settings, key);
+      if (!on.includes(specs[key])) fixes[key] = on[0];
+    }
+    if (Object.keys(fixes).length) setSpecs(s => ({ ...s, ...fixes }));
+    if (!settings.features.express && express) setExpress(false);
+    if (!settings.features.panelized && deliveryFormat !== "INDIVIDUAL") setDeliveryFormat("INDIVIDUAL");
+  }, [settings, specs, express, deliveryFormat]);
+
   // The step indicator is derived, not stored — it always reflects what the
   // user has actually done (upload/dims → configure → placed), so it can
   // never disagree with the form state below it.
@@ -1148,7 +1165,7 @@ function PCBOrderPage() {
         }
       }
 
-      toast({ title: `Reordering from ${old.reference}`, description: "Review the specs and Gerber file below — change anything you like before placing the order." });
+      toast({ title: `Reordering from ${old.reference}`, description: "Review the specs and Gerber file below — anything we no longer offer has been replaced. Change what you like before placing the order." });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionStatus]);
@@ -1358,7 +1375,7 @@ function PCBOrderPage() {
                     <div key={key}>
                       <div style={{ fontSize:11, fontWeight:700, color:C.text2, letterSpacing:1, marginBottom:10, fontFamily:"'DM Mono',monospace" }}>{key.toUpperCase()}</div>
                       <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
-                        {opts.map(o=>{
+                        {(key === "qty" ? opts : enabledOptions(settings, key as keyof typeof ORDER_OPTIONS)).map(o=>{
                           const swatch = key === "color" ? SOLDER_MASK_SWATCH[o] : undefined;
                           const selected = specs[key] === o;
                           const style = swatch
@@ -1378,6 +1395,7 @@ function PCBOrderPage() {
                   ))}
                 </div>
                 {/* Express toggle */}
+                {settings.features.express && (
                 <div style={{ marginTop:20, padding:"14px 16px", background:C.bg3, borderRadius:10, border:`1px solid ${C.border}`, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
                   <div>
                     <div style={{ fontSize:13, fontWeight:700, color:C.text0, fontFamily:"'DM Sans',sans-serif" }}>Express manufacturing</div>
@@ -1387,8 +1405,10 @@ function PCBOrderPage() {
                     <div style={{ position:"absolute", top:3, left:express?22:3, width:20, height:20, borderRadius:"50%", background:"#fff", transition:"left 0.2s" }}/>
                   </div>
                 </div>
+                )}
 
                 {/* Delivery format */}
+                {settings.features.panelized && (
                 <div style={{ marginTop:16, padding:"14px 16px", background:C.bg3, borderRadius:10, border:`1px solid ${C.border}` }}>
                   <div style={{ fontSize:11, fontWeight:700, color:C.text2, letterSpacing:1, marginBottom:10, fontFamily:"'DM Mono',monospace" }}>DELIVERY FORMAT</div>
                   <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom: deliveryFormat!=="INDIVIDUAL" ? 12 : 0 }}>
@@ -1431,6 +1451,7 @@ function PCBOrderPage() {
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Shipping & billing */}
                 {sessionStatus === "authenticated" && (

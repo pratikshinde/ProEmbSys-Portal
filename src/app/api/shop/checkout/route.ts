@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { loadAddressSnapshot } from "@/lib/address-snapshot"
 import { generateOrderReference } from "@/lib/order-reference"
 import { createRazorpayOrder } from "@/lib/razorpay"
+import { getSiteSettings } from "@/lib/site-settings"
 
 interface CheckoutItem {
   productId: string
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const userId = session.user.id
+  if (!(await getSiteSettings()).features.onlinePayment) {
+    return NextResponse.json({ error: "Online payment is not available at present." }, { status: 400 })
+  }
 
   const { items, deliveryAddressId } = (await req.json()) as {
     items?: CheckoutItem[]

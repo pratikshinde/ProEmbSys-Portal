@@ -37,6 +37,7 @@ jobs:
             # Never use `prisma db push` on this database: it can drop data.
             docker compose -f docker-compose.prod.yml up -d --wait db
             docker compose -f docker-compose.prod.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < prisma/sql/2026-11-mfa.sql
+            docker compose -f docker-compose.prod.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < prisma/sql/2027-01-site-settings.sql
 
             echo "3. Rebuilding and starting containers..."
             docker compose -f docker-compose.prod.yml up -d --build

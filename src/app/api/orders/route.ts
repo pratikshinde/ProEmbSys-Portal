@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server"
+import { getSiteSettings } from "@/lib/site-settings"
+import { OPTION_KEYS, OPTION_LABELS, enabledOptions } from "@/lib/site-settings-shared"
+import { NextResponse, after } from "next/server"
+import { sendOrderPlacedEmails } from "@/lib/email"
 import { Prisma, DeliveryFormat } from "@prisma/client"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -50,6 +53,19 @@ export async function POST(req: Request) {
   }
   if (!layers || !finish || !color || !copperWeight || !thickness) {
     return NextResponse.json({ error: "layers, finish, color, copperWeight, and thickness are required." }, { status: 400 })
+  }
+  const settings = await getSiteSettings()
+  const chosen = { layers, finish, color, copper: copperWeight, thickness }
+  for (const key of OPTION_KEYS) {
+    if (!enabledOptions(settings, key).includes(chosen[key])) {
+      return NextResponse.json({ error: `${OPTION_LABELS[key]} "${chosen[key]}" is not available at present.` }, { status: 400 })
+    }
+  }
+  if (express && !settings.features.express) {
+    return NextResponse.json({ error: "Express manufacturing is not available at present." }, { status: 400 })
+  }
+  if (deliveryFormat && deliveryFormat !== "INDIVIDUAL" && !settings.features.panelized) {
+    return NextResponse.json({ error: "Panelized delivery is not available at present." }, { status: 400 })
   }
   if (deliveryFormat !== undefined && !(deliveryFormat in DeliveryFormat)) {
     return NextResponse.json({ error: "Invalid deliveryFormat." }, { status: 400 })
@@ -135,6 +151,40 @@ export async function POST(req: Request) {
     })
     return created
   })
+
+  // Sent after the response, so a slow or failing mail server never delays or
+  // breaks the order. Saved quotes send nothing.
+  const customerEmail = session.user.email
+  if (placeOrder && customerEmail) {
+    const customerName = session.user.name
+    after(async () => {
+      try {
+        const admins = await db.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { email: true } })
+        await sendOrderPlacedEmails({
+          reference: order.reference,
+          orderId: order.id,
+          total: Number(order.total),
+          customerEmail,
+          customerName,
+          adminEmails: admins.map((a) => a.email),
+          details: [
+            ["Order", order.reference],
+            ["Board size", `${widthMm} × ${heightMm} mm`],
+            ["Layers", order.layers],
+            ["Quantity", String(order.qty)],
+            ["Surface finish", finish],
+            ["Solder mask", color],
+            ["Copper weight", copperWeight],
+            ["Thickness", thickness],
+            ["Express", express ? "Yes" : "No"],
+            ["File", order.fileName ?? "none"],
+          ],
+        })
+      } catch (err) {
+        console.error("[order-email] could not send", err)
+      }
+    })
+  }
 
   return NextResponse.json(order, { status: 201 })
 }

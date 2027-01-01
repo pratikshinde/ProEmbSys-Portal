@@ -288,3 +288,53 @@ export async function sendLoginOtpEmail(to: string, code: string) {
     html: `<p>Your ProPCB sign-in code is:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>It expires in 10 minutes. If you didn't try to sign in, ignore this email.</p>`,
   })
 }
+
+export interface OrderPlacedEmailInput {
+  reference: string
+  orderId: string
+  total: number
+  customerEmail: string
+  customerName?: string | null
+  /** Label/value pairs describing the board. */
+  details: [string, string][]
+  adminEmails: string[]
+}
+
+/** A new PCB order: one mail to each admin, one confirmation to the customer.
+ *  Failures are logged and never affect the order. */
+export async function sendOrderPlacedEmails(input: OrderPlacedEmailInput) {
+  const base = process.env.APP_URL ?? "http://localhost:3000"
+  const rows: [string, string][] = [...input.details, ["Total (excl. GST and shipping)", `₹${input.total.toLocaleString("en-IN")}`]]
+  const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n")
+  const table = `<table cellpadding="4">${rows
+    .map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td><strong>${escapeHtml(v)}</strong></td></tr>`)
+    .join("")}</table>`
+
+  const who = input.customerName ? `${input.customerName} (${input.customerEmail})` : input.customerEmail
+  const adminUrl = `${base}/admin/orders/${input.orderId}`
+  const customerUrl = `${base}/orders/${input.orderId}`
+
+  const mails: OutgoingEmail[] = input.adminEmails.map((to) => ({
+    from: FROM,
+    to,
+    replyTo: input.customerEmail,
+    subject: `New PCB order ${input.reference}`,
+    text: `New order from ${who}.\n\n${text}\n\nOpen it: ${adminUrl}`,
+    html: `<p>New order from ${escapeHtml(who)}.</p>${table}<p><a href="${adminUrl}">Open the order</a></p>`,
+  }))
+  mails.push({
+    from: FROM,
+    to: input.customerEmail,
+    subject: `We received your order ${input.reference}`,
+    text: `Thank you for your order. Our team will check your files and send a payment link.\n\n${text}\n\nView your order: ${customerUrl}`,
+    html: `<p>Thank you for your order. Our team will check your files and send a payment link.</p>${table}<p><a href="${customerUrl}">View your order</a></p>`,
+  })
+
+  for (const mail of mails) {
+    try {
+      await sendEmail(mail)
+    } catch (err) {
+      console.error(`[order-email] ${input.reference} failed`, err)
+    }
+  }
+}

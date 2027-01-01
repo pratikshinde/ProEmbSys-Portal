@@ -9,6 +9,7 @@ import { SOLDER_MASK_SWATCH } from "@/lib/solder-mask-colors"
 import { OrderStatusBadge } from "@/components/order-status-badge"
 import { OrderTimeline } from "@/components/order-timeline"
 import PayNowButton from "@/components/pay-now-button"
+import { getSiteSettings } from "@/lib/site-settings"
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -18,6 +19,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const order = await db.order.findUnique({ where: { id }, include: { messageThread: true } })
   if (!order) notFound()
 
+  const { features } = await getSiteSettings()
   const deliveryAddress = asAddressSnapshot(order.deliveryAddress)
   const billingAddress = asAddressSnapshot(order.billingAddress)
 
@@ -57,7 +59,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <OrderTimeline status={order.status} />
 
-        {order.status === "AWAITING_PAYMENT" && order.userId === session.user.id && (
+        {features.onlinePayment && order.status === "AWAITING_PAYMENT" && order.userId === session.user.id && (
           <PayNowButton orderId={order.id} amount={Number(order.total)} reference={order.reference} />
         )}
 

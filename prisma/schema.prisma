@@ -1126,3 +1126,14 @@ model LoginChallenge {
   @@index([userId])
   @@map("login_challenges")
 }
+
+// One row (id "default") holding the admin's website switches. Shape and
+// defaults live in src/lib/site-settings-shared.ts.
+model SiteSetting {
+  id        String   @id
+  data      Json
+  updatedBy String?
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@map("site_settings")
+}
