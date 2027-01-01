@@ -87,3 +87,6 @@ coverage/
 tmp/
 temp/
 *.tmp
+
+# Hand-written database changes must be committed
+!prisma/sql/*.sql
