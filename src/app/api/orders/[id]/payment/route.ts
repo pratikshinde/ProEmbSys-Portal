@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { createRazorpayOrder } from "@/lib/razorpay"
+import { getSiteSettings } from "@/lib/site-settings"
 
 // Owner-only. Creates a fresh Razorpay order for this PCB order's total and
 // returns what the client needs to open Razorpay Checkout. Only callable
@@ -17,6 +18,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (order.userId !== session.user.id) return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   if (order.status !== "AWAITING_PAYMENT") {
     return NextResponse.json({ error: "This order is not awaiting payment." }, { status: 400 })
+  }
+
+  if (!(await getSiteSettings()).features.onlinePayment) {
+    return NextResponse.json({ error: "Online payment is not available at present." }, { status: 400 })
   }
 
   let razorpayOrder

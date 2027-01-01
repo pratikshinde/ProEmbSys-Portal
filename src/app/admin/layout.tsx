@@ -22,6 +22,7 @@ const ADMIN_LINKS: { href: string; label: string; adminOnly?: boolean }[] = [
   { href: "/admin/panel-templates", label: "Panel Templates" },
   { href: "/admin/team", label: "Team", adminOnly: true },
   { href: "/admin/pricing", label: "Pricing", adminOnly: true },
+  { href: "/admin/settings", label: "Settings", adminOnly: true },
 ]
 
 // Coarse "must be logged in" gating for /admin/** already happens in

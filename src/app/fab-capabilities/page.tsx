@@ -1,5 +1,7 @@
 import { Navbar } from "@/components/navbar"
 import { FAB_CAPABILITIES as CAP } from "@/lib/fab-capabilities"
+import { getSiteSettings } from "@/lib/site-settings"
+import { layerText } from "@/lib/site-settings-shared"
 
 interface Spec {
   label: string
@@ -20,7 +22,8 @@ const SPEC_GROUPS: SpecGroup[] = [
   {
     title: "General",
     specs: [
-      { label: "Layer count", standard: `${CAP.layerRange[0]}–${CAP.layerRange[1]} layers` },
+      // Filled in from /admin/settings when the page renders
+      { label: "Layer count", standard: "" },
       { label: "Max board size (single piece)", standard: `${CAP.maxBoardMm}mm × ${CAP.maxBoardMm}mm` },
       { label: "Board thickness", standard: `${CAP.boardThicknessMm[0]}mm – ${CAP.boardThicknessMm[1]}mm` },
       { label: "Board outline tolerance", standard: "±0.15mm" },
@@ -79,7 +82,10 @@ const SPEC_GROUPS: SpecGroup[] = [
   },
 ]
 
-export default function FabCapabilitiesPage() {
+export const dynamic = "force-dynamic"
+
+export default async function FabCapabilitiesPage() {
+  const layers = layerText(await getSiteSettings())
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
@@ -101,7 +107,7 @@ export default function FabCapabilitiesPage() {
                       <tr key={spec.label} className={i > 0 ? "border-t border-border" : undefined}>
                         <td className="w-1/2 bg-muted px-4 py-3 font-medium text-foreground">{spec.label}</td>
                         <td className="px-4 py-3 text-foreground">
-                          {spec.standard}
+                          {spec.label === "Layer count" ? layers : spec.standard}
                           {spec.advanced && (
                             <span className="ml-2 text-xs text-muted-foreground">(advanced: {spec.advanced})</span>
                           )}
